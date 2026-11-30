@@ -1,16 +1,86 @@
 ---
 title: "Errores comunes"
-seoTitle: "Errores Comunes al Integrar e-CF: Cómo No Agotar tu Cuota del API"
-description: "Los errores que más vemos en las integraciones con MSeller ECF y cómo evitarlos: consultar documentos ya finalizados, consultar en bucle y no usar webhooks."
+seoTitle: "Errores Comunes al Integrar e-CF: ECONNRESET, Envío Asíncrono y Cuota del API"
+description: "Los errores que más vemos en las integraciones con MSeller ECF y cómo evitarlos: esperar a la DGII para emitir la factura, tratar ECONNRESET como un rechazo, consultar documentos ya finalizados, consultar en bucle y no usar webhooks."
 ---
 
-Estos son los errores que más vemos en las integraciones. Casi todos tienen el mismo efecto: **agotan la cuota de requests del mes** y el API empieza a responder `429`, con lo que la cuenta **no puede seguir facturando** hasta que cambie de plan o empiece el mes siguiente. Ver [¿Qué pasa si me paso del límite?](/docs/getting-started/planes#qué-pasa-si-me-paso-del-límite).
+Estos son los errores que más vemos en las integraciones. Los dos primeros **detienen tu facturación** sin necesidad. Los demás tienen otro efecto: **agotan la cuota de requests del mes** y el API empieza a responder `429`, con lo que la cuenta **no puede seguir facturando** hasta que cambie de plan o empiece el mes siguiente. Ver [¿Qué pasa si me paso del límite?](/docs/getting-started/planes#qué-pasa-si-me-paso-del-límite).
 
 <Callout title="En resumen">
+  - **No esperes a que la DGII acepte el e-CF para entregar la factura.** Con la respuesta del envío (`securityCode`, `qr_url`, `signedDate`) ya puedes imprimirla y entregarla. MSeller envía el e-CF a la DGII en segundo plano.
+  - **Un `ECONNRESET` o un timeout de la DGII no es un rechazo.** MSeller reintenta el envío hasta que la DGII esté disponible. No bloquees la venta ni reenvíes el documento.
   - **Revisa el estado en tu propia base de datos antes de llamar a MSeller.** Solo consulta los e-CF que sigan **pendientes** o con **error**.
   - **Nunca vuelvas a consultar un e-CF con estado final**: **Aceptado**, **Aceptado Condicional** o **Rechazado**.
   - **Usa el [webhook de Cambio de estado](/docs/integration/webhooks)** (planes de pago): te avisamos de cada cambio y **no consume requests**.
   - Si consultas tú, hazlo con **espera creciente** y en **[batch](/docs/integration/document-queries#consulta-en-batch)**, nunca en un bucle fijo.
+</Callout>
+
+## 1. Esperar la aprobación de la DGII para emitir la factura
+
+Algunas integraciones envían el e-CF y **bloquean la venta** hasta que la DGII lo acepta. Si la DGII está lenta o caída, el cliente se queda esperando y la caja deja de facturar. No hace falta esperar.
+
+Cuando MSeller responde `200` al [envío](/docs/integration/documents#respuesta-exitosa), el documento ya está **validado, firmado y registrado**. En esa misma respuesta tienes todo lo que necesita la factura impresa:
+
+| Campo | Para qué sirve |
+| --- | --- |
+| `securityCode` | Código de seguridad que va impreso en la factura |
+| `qr_url` | Enlace del código QR de la factura |
+| `signedDate` | Fecha y hora de la firma digital |
+| `internalTrackId` | Guárdalo para seguir el estado del documento |
+
+Con esos datos **imprime y entrega la factura de inmediato**. MSeller envía el e-CF a la DGII de forma **asíncrona** y actualiza su estado (`En Cola → Enviado a la DGII → Aceptado`). Ver [Representación impresa](/docs/integration/representacion-impresa) y [Flujo de procesamiento asíncrono](/docs/integration/documents#flujo-de-procesamiento-asíncrono).
+
+```js
+const res = await fetch(`https://ecf.api.mseller.app/${entorno}/documentos-ecf`, {
+  method: 'POST',
+  headers: {
+    Authorization: `Bearer ${token}`,
+    'X-API-KEY': apiKey,
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify(documento),
+})
+
+if (res.ok) {
+  const { ecf, internalTrackId, securityCode, qr_url, signedDate } = await res.json()
+
+  // 1. Guarda los datos y marca el documento como pendiente
+  await db.documentos.insert({ ecf, internalTrackId, securityCode, qr_url, signedDate, status: 'En Cola' })
+
+  // 2. Imprime y entrega la factura YA. No esperes la respuesta de la DGII
+  await imprimirFactura({ ecf, securityCode, qr_url, signedDate })
+
+  // 3. El estado final llega después, por webhook o en tu consulta periódica de pendientes
+}
+```
+
+<Callout type="warn" title="Solo un 400 bloquea la factura">
+  Si el envío responde `400 ECF_VALIDATION_FAILED`, el documento **no** se registró ni se envió a la DGII: corrige el JSON antes de emitir la factura. Cualquier respuesta `200` ya te da lo necesario para entregarla.
+</Callout>
+
+## 2. Tratar un `ECONNRESET` de la DGII como un rechazo
+
+Los servicios de la DGII a veces cortan la conexión o no responden, sobre todo en horas pico o durante mantenimientos. El estado o el detalle del documento puede mostrar un error como:
+
+```
+read ECONNRESET
+```
+
+o un timeout (`ETIMEDOUT`, `socket hang up`, `503`). **No es un rechazo de tu comprobante**: significa que la DGII no estaba disponible en ese momento.
+
+- MSeller **reintenta el envío automáticamente** hasta que la DGII esté disponible. No tienes que hacer nada.
+- **No reenvíes el documento** ni generes un nuevo e-NCF: el e-NCF ya está registrado y un reenvío puede terminar en un duplicado ([por qué](/docs/integration/documents#buenas-prácticas)).
+- **No anules la factura** ni bloquees la venta: la factura que entregaste con el `securityCode` y el `qr_url` sigue siendo válida mientras MSeller completa el envío.
+- Deja el documento en tu lista de **pendientes**. Su estado cambiará a `Aceptado`, `Aceptado Condicional` o `Rechazado` cuando la DGII responda; te avisamos por [webhook](/docs/integration/webhooks) o lo verás en tu [consulta en batch](/docs/integration/document-queries#consulta-en-batch) periódica.
+
+| Error | ¿Qué significa? | Qué hacer |
+| --- | --- | --- |
+| `ECONNRESET`, `ETIMEDOUT`, `socket hang up`, `503` de la DGII | La DGII no estaba disponible | Nada: MSeller reintenta. Entrega la factura y deja el documento como pendiente |
+| `Rechazado` | La DGII revisó el comprobante y lo rechazó | Corrige el error que indica la DGII |
+| `400 ECF_VALIDATION_FAILED` | MSeller encontró errores en el JSON y no lo envió | Corrige el JSON y envíalo de nuevo |
+
+<Callout title="¿Y si el ECONNRESET es en mi llamada a MSeller?">
+  Si la conexión se corta entre tu sistema y MSeller y no recibiste respuesta, **no sabes si el documento se registró**. [Consulta el e-NCF](/docs/integration/document-queries) antes de reenviarlo. Si ya existe, usa sus datos para la factura; si no existe, envíalo otra vez.
 </Callout>
 
 ## Un caso real
@@ -21,7 +91,7 @@ A ese ritmo la integración necesitaba unos **100,000 requests al mes**, cinco v
 
 Con las reglas de esta página, esos 10 documentos habrían necesitado unas pocas consultas en total, o **ninguna** con webhooks.
 
-## 1. Consultar documentos que ya tienen estado final
+## 3. Consultar documentos que ya tienen estado final
 
 Es el error más caro. Un e-CF con estado final **no vuelve a cambiar**: consultarlo otra vez solo gasta requests.
 
@@ -30,7 +100,7 @@ Es el error más caro. Un e-CF con estado final **no vuelve a cambiar**: consult
 | `Aceptado` | Sí | Guárdalo y **no lo vuelvas a consultar** |
 | `Aceptado Condicional` | Sí | Guárdalo, revisa las observaciones de la DGII y **no lo vuelvas a consultar** |
 | `Rechazado` | Sí | Guárdalo y corrige el error que indica la DGII. **No lo vuelvas a consultar** |
-| `En Cola`, `Enviado a la DGII`, `En Proceso` | No | **Pendiente**: consúltalo con espera creciente (ver [punto 3](#3-consultar-en-un-bucle-fijo)) |
+| `En Cola`, `Enviado a la DGII`, `En Proceso` | No | **Pendiente**: consúltalo con espera creciente (ver [punto 5](#5-consultar-en-un-bucle-fijo)) |
 | `Error`, `No encontrado` | No | **Requiere atención**: revísalo en la consulta periódica de pendientes, no en un bucle |
 
 <Callout type="warn" title="Revisa tu base de datos antes de llamar a MSeller">
@@ -70,7 +140,7 @@ for (let i = 0; i < porConsultar.length; i += 100) {
 }
 ```
 
-## 2. No usar webhooks
+## 4. No usar webhooks
 
 Si estás en un **plan de pago**, el [webhook de Cambio de estado](/docs/integration/webhooks) (`DOCUMENT_STATUS_UPDATE`) te envía un `POST` cada vez que cambia el estado de un e-CF que emitiste: `En Cola → Enviado a la DGII → Aceptado`, un rechazo o un error.
 
@@ -82,7 +152,7 @@ Con webhooks, tu sistema actualiza el estado cuando llega el evento y **deja de 
 
 Configúralo en el portal: **Configuración → Webhooks**. Ver [Webhooks](/docs/integration/webhooks).
 
-## 3. Consultar en un bucle fijo
+## 5. Consultar en un bucle fijo
 
 Un temporizador que consulta "cada 30 segundos, siempre" es la forma más rápida de agotar la cuota. Usa **espera creciente** y deja de consultar en cuanto el estado sea final:
 
@@ -93,18 +163,18 @@ Un temporizador que consulta "cada 30 segundos, siempre" es la forma más rápid
 
 Ver [Cada cuánto consultar](/docs/integration/document-queries#cada-cuánto-consultar).
 
-## 4. Consultar los documentos uno por uno
+## 6. Consultar los documentos uno por uno
 
 Cada `GET /documentos-ecf?ecf=...` cuesta un request. Si tienes varios pendientes, usa la [consulta en batch](/docs/integration/document-queries#consulta-en-batch): hasta **100 e-CF en un solo request**.
 
-## 5. Reenviar o consultar en bucle un documento en `Error`
+## 7. Reenviar o consultar en bucle un documento en `Error`
 
-`Error` significa que MSeller **ya reintentó** el envío a la DGII y no lo logró. Consultarlo cada pocos segundos no lo va a cambiar.
+`Error` significa que el envío a la DGII no se completó. Si la causa es que la DGII no estaba disponible (`ECONNRESET`, timeout), MSeller lo sigue reintentando por su cuenta ([punto 2](#2-tratar-un-econnreset-de-la-dgii-como-un-rechazo)). Consultarlo cada pocos segundos no lo va a cambiar.
 
 - Revisa el detalle del error y corrige lo que haga falta.
 - Mientras un documento está **En Cola**, **En Proceso** o **Enviado a la DGII**, **no lo reenvíes**: MSeller reintenta por su cuenta los documentos que se quedan atascados.
 
-## 6. No llevar la cuenta de tu consumo
+## 8. No llevar la cuenta de tu consumo
 
 Cuentan todas las llamadas que llevan `X-API-KEY`: envíos, consultas individuales y consultas en batch. Cada plan incluye unos **4 requests por comprobante**, suficiente para emitir y consultar con el ritmo de esta página. No avisamos antes de que se agote la cuota: [consulta tu consumo](/docs/integration/consumo) una vez al día (no gasta requests) y alerta cuando te acerques al límite. Ver [¿Cómo se cuenta el consumo?](/docs/getting-started/planes#cómo-se-cuenta-el-consumo).
 
@@ -116,6 +186,8 @@ Cuentan todas las llamadas que llevan `X-API-KEY`: envíos, consultas individual
 
 Antes de salir a producción, comprueba que tu integración:
 
+- [ ] Imprime y entrega la factura con la respuesta del envío (`securityCode`, `qr_url`, `signedDate`), **sin esperar** a la DGII.
+- [ ] Trata `ECONNRESET` y los timeouts de la DGII como **pendientes**, no como rechazos, y no reenvía esos documentos.
 - [ ] Guarda el estado de cada e-CF en tu base de datos.
 - [ ] Consulta **solo** los e-CF pendientes o con error, nunca los que tienen estado final.
 - [ ] Usa el webhook de **Cambio de estado** si estás en un plan de pago.
