@@ -1161,6 +1161,10 @@ Es importante entender que MSeller ECF utiliza un procesamiento asíncrono para 
 
 **IMPORTANTE**: Debido a este proceso asíncrono, debes esperar unos segundos antes de consultar el estado final del documento para verificar si fue aceptado o rechazado por la DGII.
 
+<Callout title="No bloquees la factura esperando a la DGII">
+  Con la respuesta del paso 5 (`securityCode`, `qr_url` y `signedDate`) ya puedes **imprimir y entregar la factura**. No esperes a que la DGII acepte el e-CF. Si la DGII no está disponible (por ejemplo, un error `ECONNRESET` o un timeout), MSeller **reintenta el envío automáticamente** hasta lograrlo: no reenvíes el documento. Ver [Errores comunes](/docs/resources/errores-comunes#1-esperar-la-aprobación-de-la-dgii-para-emitir-la-factura).
+</Callout>
+
 ## Manejo de errores
 
 ### Errores comunes en el envío
