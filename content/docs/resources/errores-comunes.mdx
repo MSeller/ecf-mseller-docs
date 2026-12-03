@@ -73,6 +73,10 @@ o un timeout (`ETIMEDOUT`, `socket hang up`, `503`). **No es un rechazo de tu co
 - **No anules la factura** ni bloquees la venta: la factura que entregaste con el `securityCode` y el `qr_url` sigue siendo válida mientras MSeller completa el envío.
 - Deja el documento en tu lista de **pendientes**. Su estado cambiará a `Aceptado`, `Aceptado Condicional` o `Rechazado` cuando la DGII responda; te avisamos por [webhook](/docs/integration/webhooks) o lo verás en tu [consulta en batch](/docs/integration/document-queries#consulta-en-batch) periódica.
 
+<Callout title="Aviso en el portal">
+  Cuando varios clientes empiezan a recibir errores de la DGII al mismo tiempo, el portal muestra automáticamente un aviso arriba de cada página: **Intermitencia en la DGII** si algunos envíos fallan, o **Interrupción en la DGII** si la DGII no responde. El aviso desaparece solo cuando la DGII vuelve a funcionar con normalidad. Mientras está visible, no tienes que hacer nada: tus comprobantes se reenvían automáticamente.
+</Callout>
+
 | Error | ¿Qué significa? | Qué hacer |
 | --- | --- | --- |
 | `ECONNRESET`, `ETIMEDOUT`, `socket hang up`, `503` de la DGII | La DGII no estaba disponible | Nada: MSeller reintenta. Entrega la factura y deja el documento como pendiente |
