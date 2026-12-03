@@ -281,13 +281,28 @@ GET /{entorno}/customer/provider/sub-accounts/linked
 | Campo | Descripción |
 |-------|-------------|
 | `status` | `ACTIVE` (vigente), `EXPIRED` (vencido), `NOT_UPLOADED` (el cliente no ha cargado certificado) o `UNAVAILABLE` (no se pudo leer en este momento; vuelve a consultar) |
-| `expirationDate` | Fecha de vencimiento, `AAAA-MM-DD`. `null` si no hay certificado o no se pudo leer |
-| `daysUntilExpiration` | Días que faltan para el vencimiento; negativo si ya venció. `0` el día del vencimiento, cuando el certificado todavía es válido |
-| `expiringSoon` | `true` si está vigente y le quedan 30 días o menos |
+| `expirationDate` | Fecha de vencimiento, `AAAA-MM-DD` (UTC) |
+| `daysUntilExpiration` | Días que faltan para esa fecha; negativo si ya pasó. `0` significa que vence hoy (ver nota abajo) |
+| `expiringSoon` | `true` si `status` es `ACTIVE` y le quedan 30 días o menos (incluido el día del vencimiento) |
 | `holderName` | Nombre de la persona a cuyo nombre se emitió el certificado |
 | `holderId` | Cédula de esa persona, tal como aparece en el certificado |
 
+Valores según el estado:
+
+| `status` | `expirationDate` | `daysUntilExpiration` | `expiringSoon` | `holderName` / `holderId` |
+|----------|------------------|-----------------------|----------------|---------------------------|
+| `ACTIVE` | fecha | `0` o más | `true` o `false` | texto, o `null` (ver nota) |
+| `EXPIRED` | fecha | negativo | `false` | texto, o `null` (ver nota) |
+| `NOT_UPLOADED` | `null` | `null` | `false` | `null` |
+| `UNAVAILABLE` | `null` | `null` | `false` | texto o `null` |
+
+<Callout type="warn" title="El día del vencimiento">
+El estado se calcula por fecha, no por hora: el día en que vence, `status` todavía es `ACTIVE` y `daysUntilExpiration` es `0`, pero el certificado deja de ser válido a la hora exacta de su vencimiento, que puede ser durante ese mismo día. No trates `0` como garantía de que se puede firmar todo el día: pide al cliente que renueve antes, mientras `expiringSoon` es `true`.
+</Callout>
+
 El estado y los días se calculan en el momento de la consulta. `UNAVAILABLE` nunca significa que el cliente no tenga certificado: trátalo como desconocido y no como vencido. Esta respuesta no incluye la contraseña ni el archivo del certificado.
+
+`holderName` y `holderId` pueden venir en `null` aunque haya certificado: en algunas cuentas creadas por un Proveedor antes de este cambio, hasta que se vuelva a cargar el certificado.
 
 ### Consumo de tus clientes
 
