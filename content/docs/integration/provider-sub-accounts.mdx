@@ -258,13 +258,36 @@ GET /{entorno}/customer/provider/sub-accounts/linked
       "businessName": "Ferretería El Clavo SRL",
       "email": "admin@elclavo.com.do",
       "createdAt": "2026-11-05T14:00:00.000Z",
-      "createdByProvider": true
+      "createdByProvider": true,
+      "certificate": {
+        "status": "ACTIVE",
+        "expirationDate": "2027-05-01",
+        "daysUntilExpiration": 149,
+        "expiringSoon": false,
+        "holderName": "JUAN PEREZ",
+        "holderId": "00100000001"
+      }
     }
   ]
 }
 ```
 
 `createdByProvider: false` indica una cuenta que el propio cliente creó y luego te autorizó a administrar.
+
+#### Certificado de cada cliente
+
+`certificate` describe el certificado digital (`.p12`) con el que se firman los comprobantes de ese cliente. Úsalo para avisarle antes de que venza: con un certificado vencido no se pueden firmar comprobantes.
+
+| Campo | Descripción |
+|-------|-------------|
+| `status` | `ACTIVE` (vigente), `EXPIRED` (vencido), `NOT_UPLOADED` (el cliente no ha cargado certificado) o `UNAVAILABLE` (no se pudo leer en este momento; vuelve a consultar) |
+| `expirationDate` | Fecha de vencimiento, `AAAA-MM-DD`. `null` si no hay certificado o no se pudo leer |
+| `daysUntilExpiration` | Días que faltan para el vencimiento; negativo si ya venció. `0` el día del vencimiento, cuando el certificado todavía es válido |
+| `expiringSoon` | `true` si está vigente y le quedan 30 días o menos |
+| `holderName` | Nombre de la persona a cuyo nombre se emitió el certificado |
+| `holderId` | Cédula de esa persona, tal como aparece en el certificado |
+
+El estado y los días se calculan en el momento de la consulta. `UNAVAILABLE` nunca significa que el cliente no tenga certificado: trátalo como desconocido y no como vencido. Esta respuesta no incluye la contraseña ni el archivo del certificado.
 
 ### Consumo de tus clientes
 
