@@ -1173,6 +1173,7 @@ Es importante entender que MSeller ECF utiliza un procesamiento asíncrono para 
 | ----------- | ------------------------------ | ------------------------------------------------------ |
 | 400         | JSON mal formateado            | Verifica que el JSON cumpla con la estructura definida |
 | 401         | Error de autenticación         | Verifica tu token de acceso                            |
+| 402         | Pago pendiente (`PAYMENT_FAILED`) | El cobro del plan falló dos veces. Muestra `message` al usuario y no reintentes: se resuelve pagando o cambiando al plan Gratis. Ver [¿Qué pasa si falla mi pago?](/docs/getting-started/planes#qué-pasa-si-falla-mi-pago) |
 | 403         | API Key inválida               | Verifica tu API Key                                    |
 | 429         | Límite de solicitudes excedido | Reduce la frecuencia de solicitudes según tu plan      |
 | 500         | Error del servidor             | Contacta al soporte técnico                            |
