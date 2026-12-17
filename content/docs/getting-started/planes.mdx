@@ -60,8 +60,8 @@ Si el volumen o el tipo de negocio no corresponde a una micro o pequeña empresa
 - Si el cobro falla **dos veces** (o el banco indica que no se debe reintentar), la cuenta queda **bloqueada**: el API responde **`402`** con `code: "PAYMENT_FAILED"` a cada **envío de comprobante nuevo**. Las consultas, el estado de tus documentos, los documentos recibidos y los ambientes de prueba siguen funcionando.
 - Para desbloquearla, en **Configuración → Facturación**:
   - **paga la factura pendiente** (puedes pagarla con otra tarjeta). Se desbloquea en segundos. Cambiar la tarjeta guardada no paga la factura, o
-  - **cambia al plan Gratis**. Se cancela tu plan de inmediato, se anula la factura pendiente y la cuenta se desbloquea al momento. Solo una cuenta bloqueada cambia a Gratis de inmediato; si no está bloqueada, cancelar desde **Administrar pagos** mantiene tu plan hasta el final del período que ya pagaste.
-- **No te bajamos de plan solos.** Mientras esté bloqueada conservas tu plan; tú decides si pagar o cambiar.
+  - **cambia al plan Gratis**. Se cancela tu plan de inmediato, se anula la factura pendiente y la cuenta se desbloquea al momento. Solo una cuenta bloqueada cambia a Gratis de inmediato; si no está bloqueada, cancelar desde **Administrar pagos** mantiene tu plan hasta el final del período que ya pagaste. Gratis sigue siendo para [micro y pequeñas empresas](#cómo-se-valida-que-califico-para-el-plan-gratis) con su cuota de documentos: si tu volumen no cabe ahí, la salida es pagar la factura.
+- **No te bajamos de plan solos por el bloqueo.** Mientras esté bloqueada conservas tu plan; tú decides si pagar o cambiar. La excepción es que la suscripción termine cancelándose (porque Stripe agotó los reintentos o porque la cancelas): entonces la cuenta pasa a Gratis, como indica la tabla de [Si un cliente deja de pagar](#si-un-cliente-deja-de-pagar).
 - Si tu **proveedor** paga tu plan, el bloqueo depende de su pago: los dos reciben el correo. Avísale para que pague la factura pendiente.
 
 ```json
@@ -124,7 +124,7 @@ Muchos proveedores de software usan la segunda forma: el cliente recibe una sola
 | --- | --- |
 | **Falla el cobro** de la tarjeta | La cuenta **conserva su plan y sigue emitiendo** mientras Stripe reintenta el cobro. Quien paga recibe un correo y en el portal aparece un aviso con el botón **Pagar ahora**. |
 | **El cobro falla dos veces** (o el banco indica que no se debe reintentar) | La cuenta queda **bloqueada para enviar comprobantes nuevos** (`402 PAYMENT_FAILED`) hasta que se pague la factura pendiente o se cambie al plan Gratis. Todo lo demás sigue funcionando. Ver [¿Qué pasa si falla mi pago?](#qué-pasa-si-falla-mi-pago) |
-| **La suscripción se cancela** (por el cliente, o porque Stripe agotó los reintentos) | Al terminar el período pagado, la cuenta **pasa al plan Gratis** (y se desbloquea si estaba bloqueada): puede seguir emitiendo dentro de la cuota de Gratis. |
+| **La suscripción se cancela** (por el cliente, o porque Stripe agotó los reintentos) | La cuenta **pasa al plan Gratis sin que nadie lo pida** (y se desbloquea si estaba bloqueada): al final del período pagado si la cancela el cliente, o al cancelarla Stripe. Puede seguir emitiendo dentro de la cuota de Gratis. |
 | **Comprobantes ya emitidos** | **No se borran.** El XML firmado se conserva al menos **10 años**, como exige la DGII, y sigue disponible en el portal y por el API (dentro de la cuota de su plan), pague o no un plan. |
 
 El bloqueo solo frena el envío de comprobantes nuevos y siempre tiene salida inmediata: pagar la factura o pasar al plan Gratis. Nunca se borra ni se oculta lo ya emitido.
