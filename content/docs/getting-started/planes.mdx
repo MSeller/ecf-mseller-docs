@@ -9,6 +9,7 @@ description: Cuánto cuesta MSeller ECF, cómo pagar, quién paga cuando tienes 
   - Pagas **con tarjeta** desde **Configuración → Facturación** en el portal.
   - Con varios clientes, **cada cliente tiene su propio plan**. Lo paga el cliente o lo pagas tú y se lo facturas. Con 3 o más cuentas de pago tienes descuento.
   - **No hay cambio de plan automático.** Si una cuenta agota su cuota del mes, el API responde `429` hasta que cambie de plan o empiece el mes siguiente.
+  - **Si el cobro falla dos veces**, el API responde `402` a los envíos nuevos hasta que pagues o cambies al plan Gratis. Ver [¿Qué pasa si falla mi pago?](#qué-pasa-si-falla-mi-pago).
 </Callout>
 
 ## Planes
@@ -51,6 +52,30 @@ Si el volumen o el tipo de negocio no corresponde a una micro o pequeña empresa
 
 <Callout type="warn" title="Para restaurantes, tiendas y cualquier punto de venta">
   Un `429` en plena operación significa no poder facturar. Elige el plan con margen sobre tu volumen real del mes y vigila el consumo.
+</Callout>
+
+### ¿Qué pasa si falla mi pago?
+
+- Si el cobro de tu tarjeta falla, Stripe lo **reintenta** y verás un aviso en el portal. Tu cuenta sigue funcionando.
+- Si el cobro falla **dos veces** (o el banco indica que no se debe reintentar), la cuenta queda **bloqueada**: el API responde **`402`** con `code: "PAYMENT_FAILED"` a cada **envío de comprobante nuevo**. Las consultas, el estado de tus documentos, los documentos recibidos y los ambientes de prueba siguen funcionando.
+- Para desbloquearla, en **Configuración → Facturación**:
+  - **paga la factura pendiente** o **actualiza tu tarjeta**. Se desbloquea en segundos, o
+  - **cambia al plan Gratis**. Se cancela tu plan de inmediato, se anula la factura pendiente y la cuenta se desbloquea al momento.
+- **No te bajamos de plan solos.** Mientras esté bloqueada conservas tu plan; tú decides si pagar o cambiar.
+- Si tu **proveedor** paga tu plan, el bloqueo depende de su pago: avísale para que actualice su método de pago.
+
+```json
+{
+  "message": "Tu último pago fue rechazado. No puedes enviar comprobantes nuevos hasta que actualices tu tarjeta y pagues la factura pendiente, o cambies al plan Gratis desde Facturación.",
+  "code": "PAYMENT_FAILED",
+  "paidByProvider": false,
+  "invoiceUrl": "https://invoice.stripe.com/i/…",
+  "billingUrl": "https://ecf.mseller.app/account/billing"
+}
+```
+
+<Callout type="warn" title="Muestra el mensaje a quien factura">
+  Un `402` no se resuelve reintentando. Muestra `message` a tu usuario y, si viene, el enlace `invoiceUrl` para pagar. No reintentes el documento hasta que el pago esté al día.
 </Callout>
 
 ## Cómo pagar
