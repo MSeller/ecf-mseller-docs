@@ -9,7 +9,7 @@ description: Cuánto cuesta MSeller ECF, cómo pagar, quién paga cuando tienes 
   - Pagas **con tarjeta** desde **Configuración → Facturación** en el portal.
   - Con varios clientes, **cada cliente tiene su propio plan**. Lo paga el cliente o lo pagas tú y se lo facturas. Con 3 o más cuentas de pago tienes descuento.
   - **No hay cambio de plan automático.** Si una cuenta agota su cuota del mes, el API responde `429` hasta que cambie de plan o empiece el mes siguiente.
-  - **Si el cobro falla dos veces**, el API responde `402` a los envíos nuevos hasta que pagues o cambies al plan Gratis. Ver [¿Qué pasa si falla mi pago?](#qué-pasa-si-falla-mi-pago).
+  - **Si el cobro falla dos veces** (o una sola vez si la tarjeta es rechazada de forma definitiva), el API responde `402` a los envíos nuevos hasta que pagues o cambies al plan Gratis. Ver [¿Qué pasa si falla mi pago?](#qué-pasa-si-falla-mi-pago).
 </Callout>
 
 ## Planes
@@ -57,7 +57,7 @@ Si el volumen o el tipo de negocio no corresponde a una micro o pequeña empresa
 ### ¿Qué pasa si falla mi pago?
 
 - Si el cobro de tu tarjeta falla, Stripe lo **reintenta**, te avisamos **por correo** y verás un aviso en el portal. Tu cuenta sigue funcionando.
-- Si el cobro falla **dos veces** (o el banco indica que no se debe reintentar), la cuenta queda **bloqueada**: el API responde **`402`** con `code: "PAYMENT_FAILED"` a cada **envío de comprobante nuevo**. Las consultas, el estado de tus documentos, los documentos recibidos y los ambientes de prueba siguen funcionando.
+- Si el cobro falla **dos veces**, la cuenta queda **bloqueada**. Si el banco rechaza la tarjeta de forma definitiva (tarjeta perdida o robada, número incorrecto) o indica que no se debe reintentar, se bloquea **desde el primer fallo**, porque reintentar con esa tarjeta no va a funcionar. Mientras está bloqueada, el API responde **`402`** con `code: "PAYMENT_FAILED"` a cada **envío de comprobante nuevo**. Las consultas, el estado de tus documentos, los documentos recibidos y los ambientes de prueba siguen funcionando.
 - Para desbloquearla, en **Configuración → Facturación**:
   - **paga la factura pendiente** (puedes pagarla con otra tarjeta). Se desbloquea en segundos. Cambiar la tarjeta guardada no paga la factura, o
   - **cambia al plan Gratis**. Se cancela tu plan de inmediato, se anula la factura pendiente y la cuenta se desbloquea al momento. Solo una cuenta bloqueada cambia a Gratis de inmediato; si no está bloqueada, cancelar desde **Administrar pagos** mantiene tu plan hasta el final del período que ya pagaste. Gratis sigue siendo para [micro y pequeñas empresas](#cómo-se-valida-que-califico-para-el-plan-gratis) con su cuota de documentos: si tu volumen no cabe ahí, la salida es pagar la factura.
@@ -123,7 +123,7 @@ Muchos proveedores de software usan la segunda forma: el cliente recibe una sola
 | Situación | Qué pasa |
 | --- | --- |
 | **Falla el cobro** de la tarjeta | La cuenta **conserva su plan y sigue emitiendo** mientras Stripe reintenta el cobro. Quien paga recibe un correo y en el portal aparece un aviso con el botón **Pagar ahora**. |
-| **El cobro falla dos veces** (o el banco indica que no se debe reintentar) | La cuenta queda **bloqueada para enviar comprobantes nuevos** (`402 PAYMENT_FAILED`) hasta que se pague la factura pendiente o se cambie al plan Gratis. Todo lo demás sigue funcionando. Ver [¿Qué pasa si falla mi pago?](#qué-pasa-si-falla-mi-pago) |
+| **El cobro falla dos veces** (o una sola vez si la tarjeta es rechazada de forma definitiva —perdida, robada, número incorrecto— o el banco indica que no se debe reintentar) | La cuenta queda **bloqueada para enviar comprobantes nuevos** (`402 PAYMENT_FAILED`) hasta que se pague la factura pendiente o se cambie al plan Gratis. Todo lo demás sigue funcionando. Ver [¿Qué pasa si falla mi pago?](#qué-pasa-si-falla-mi-pago) |
 | **La suscripción se cancela** (por el cliente, o porque Stripe agotó los reintentos) | La cuenta **pasa al plan Gratis sin que nadie lo pida** (y se desbloquea si estaba bloqueada): al final del período pagado si la cancela el cliente, o al cancelarla Stripe. Puede seguir emitiendo dentro de la cuota de Gratis. |
 | **Comprobantes ya emitidos** | **No se borran.** El XML firmado se conserva al menos **10 años**, como exige la DGII, y sigue disponible en el portal y por el API (dentro de la cuota de su plan), pague o no un plan. |
 
